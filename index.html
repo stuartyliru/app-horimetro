@@ -36,11 +36,24 @@
   .talhao-box .rm { position: absolute; top: 6px; right: 8px; background: none; border: none; color: #b00020; font-size: 18px; cursor: pointer; }
   .talhao-box .row { margin-bottom: 10px; }
   .total-dia { background: #EAF3DE; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; font-size: 14px; color: #173404; font-weight: bold; }
+  .subtitulo { text-align: center; font-size: 14px; color: #555; margin: -8px 0 14px; min-height: 18px; }
 </style>
 </head>
 <body>
 
 <h1>Registro do Trator</h1>
+<div class="subtitulo" id="subtitulo"></div>
+
+<div class="card">
+  <div class="row">
+    <label class="lb" for="fazenda">Fazenda</label>
+    <input type="text" id="fazenda" placeholder="Nome da fazenda">
+  </div>
+  <div class="row" style="margin-bottom:0">
+    <label class="lb" for="operador">Operador</label>
+    <input type="text" id="operador" placeholder="Nome do operador">
+  </div>
+</div>
 
 <div class="card">
   <div class="row">
@@ -52,6 +65,10 @@
     <button type="button" class="switch" id="sw" aria-pressed="true"><span class="knob"></span></button>
   </div>
   <div id="campos">
+    <div class="row">
+      <label class="lb" for="maquina">Código da máquina</label>
+      <input type="text" id="maquina" placeholder="Ex: TR-01">
+    </div>
     <div class="row">
       <label class="lb" for="hini">Horímetro inicial do dia</label>
       <input type="number" step="0.1" id="hini" placeholder="Ex: 1200.0">
@@ -90,10 +107,14 @@
 <script>
 (function(){
   var KEY = 'tt_dias_trator_v2';
+  var KEY_PERFIL = 'tt_perfil_trator';
   var dataEl = document.getElementById('data');
   var sw = document.getElementById('sw');
   var campos = document.getElementById('campos');
   var listaTalhoes = document.getElementById('lista-talhoes');
+  var fazendaEl = document.getElementById('fazenda');
+  var operadorEl = document.getElementById('operador');
+  var maquinaEl = document.getElementById('maquina');
 
   function hojeLocal(){
     var d = new Date();
@@ -108,6 +129,35 @@
   function arred(n){ return Math.round(n*100)/100; }
   function esc(s){ var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
   function dataBR(iso){ var p = iso.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+
+  /* ---------- fazenda e operador ---------- */
+  function carregarPerfil(){
+    try { return JSON.parse(localStorage.getItem(KEY_PERFIL)) || {}; } catch(e){ return {}; }
+  }
+  function atualizarSubtitulo(){
+    var f = fazendaEl.value.trim();
+    document.getElementById('subtitulo').textContent = f ? f : '';
+    document.title = f ? ('Trator - ' + f) : 'Registro do Trator';
+  }
+  function salvarPerfil(){
+    localStorage.setItem(KEY_PERFIL, JSON.stringify({ fazenda: fazendaEl.value.trim(), operador: operadorEl.value.trim() }));
+    atualizarSubtitulo();
+  }
+  var perfil = carregarPerfil();
+  fazendaEl.value = perfil.fazenda || '';
+  operadorEl.value = perfil.operador || '';
+  fazendaEl.addEventListener('input', salvarPerfil);
+  operadorEl.addEventListener('input', salvarPerfil);
+  atualizarSubtitulo();
+
+  function cabecalhoZap(){
+    var linhas = [];
+    var f = fazendaEl.value.trim();
+    var o = operadorEl.value.trim();
+    if(f) linhas.push('Fazenda: ' + f);
+    if(o) linhas.push('Operador: ' + o);
+    return linhas;
+  }
 
   /* ---------- blocos de talhão no formulário ---------- */
   function renumerar(){
@@ -147,6 +197,7 @@
   }
 
   function limparFormulario(){
+    maquinaEl.value = '';
     document.getElementById('hini').value = '';
     document.getElementById('hfim').value = '';
     listaTalhoes.innerHTML = '';
@@ -187,7 +238,8 @@
           var partes = d.talhoes.map(function(t){
             return esc(t.talhao) + (t.trabalho ? ' (' + esc(t.trabalho) + ')' : '') + ': ' + arred(t.ha) + ' ha';
           });
-          detalhe = arred(d.horas) + ' h, ' + arred(totalHaDia(d)) + ' ha no total<br>' + partes.join('<br>');
+          var maq = d.maquina ? ('Máquina ' + esc(d.maquina) + ' - ') : '';
+          detalhe = maq + arred(d.horas) + ' h, ' + arred(totalHaDia(d)) + ' ha no total<br>' + partes.join('<br>');
         }
         linha.innerHTML = '<div><div style="font-weight:bold">' + dataBR(d.data) + '</div><div class="small">' + detalhe + '</div></div>';
         var b = document.createElement('button');
@@ -246,6 +298,9 @@
     var d = carregar().filter(function(x){ return x.data === data; })[0];
     if(!d){ erro.textContent = 'Nenhum registro salvo nessa data. Salve o dia primeiro.'; return; }
     var linhas = ['*Registro do dia ' + dataBR(data) + '*'];
+    cabecalhoZap().forEach(function(l){ linhas.push(l); });
+    if(d.trabalhou && d.maquina) linhas.push('Máquina: ' + d.maquina);
+    linhas.push('');
     if(!d.trabalhou){
       linhas.push('Não trabalhei.');
     } else {
@@ -278,6 +333,8 @@
     });
     var p = mes.split('-');
     var linhas = ['*Resumo de ' + p[1] + '/' + p[0] + '*'];
+    cabecalhoZap().forEach(function(l){ linhas.push(l); });
+    linhas.push('');
     linhas.push('Dias trabalhados: ' + trab.length);
     linhas.push('Total de horas: ' + arred(horas));
     linhas.push('Total de hectares: ' + arred(ha));
@@ -298,11 +355,13 @@
     var trabalhou = sw.getAttribute('aria-pressed') === 'true';
     if(!data){ erro.textContent = 'Escolha uma data.'; return; }
 
-    var rec = { id: Date.now(), data: data, trabalhou: trabalhou, talhoes: [], horas: 0 };
+    var rec = { id: Date.now(), data: data, trabalhou: trabalhou, talhoes: [], horas: 0, maquina: '' };
 
     if(trabalhou){
+      var maquina = maquinaEl.value.trim();
       var hini = parseFloat(document.getElementById('hini').value);
       var hfim = parseFloat(document.getElementById('hfim').value);
+      if(!maquina){ erro.textContent = 'Informe o código da máquina.'; return; }
       if(isNaN(hini)){ erro.textContent = 'Informe o horímetro inicial.'; return; }
       if(isNaN(hfim)){ erro.textContent = 'Informe o horímetro final.'; return; }
       if(hfim < hini){ erro.textContent = 'O horímetro final deve ser maior que o inicial.'; return; }
@@ -317,6 +376,7 @@
         if(isNaN(ha) || ha < 0){ erro.textContent = 'Informe os hectares do talhão ' + (i+1) + '.'; return; }
         rec.talhoes.push({ talhao: nome, trabalho: trab, ha: arred(ha) });
       }
+      rec.maquina = maquina;
       rec.horimetroInicial = hini;
       rec.horimetroFinal = hfim;
       rec.horas = arred(hfim - hini);
