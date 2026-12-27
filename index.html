@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -20,6 +19,8 @@
   .knob { position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
   .switch[aria-pressed="true"] .knob { transform: translateX(20px); }
   .save { width: 100%; padding: 14px; font-size: 16px; font-weight: bold; border: none; border-radius: 10px; background: #3B6D11; color: #fff; cursor: pointer; }
+  .add { width: 100%; padding: 10px; font-size: 15px; font-weight: bold; border: 2px dashed #3B6D11; border-radius: 10px; background: #fff; color: #3B6D11; cursor: pointer; margin-bottom: 14px; }
+  .zap { width: 100%; padding: 12px; font-size: 15px; font-weight: bold; border: none; border-radius: 10px; background: #25D366; color: #fff; cursor: pointer; margin-top: 10px; }
   .err { font-size: 13px; color: #b00020; min-height: 16px; margin-bottom: 6px; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
   .stat { background: #EAF3DE; border-radius: 10px; padding: 12px; }
@@ -30,6 +31,11 @@
   .linha:last-child { border-bottom: none; }
   .small { font-size: 12px; color: #666; }
   .del { background: none; border: none; color: #b00020; font-size: 20px; cursor: pointer; }
+  .talhao-box { background: #f4f6f0; border: 1px solid #d9e0cc; border-radius: 10px; padding: 12px; margin-bottom: 10px; position: relative; }
+  .talhao-box .titulo { font-size: 13px; font-weight: bold; color: #27500A; margin-bottom: 8px; }
+  .talhao-box .rm { position: absolute; top: 6px; right: 8px; background: none; border: none; color: #b00020; font-size: 18px; cursor: pointer; }
+  .talhao-box .row { margin-bottom: 10px; }
+  .total-dia { background: #EAF3DE; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; font-size: 14px; color: #173404; font-weight: bold; }
 </style>
 </head>
 <body>
@@ -47,28 +53,20 @@
   </div>
   <div id="campos">
     <div class="row">
-      <label class="lb" for="talhao">Talhão (nome ou número)</label>
-      <input type="text" id="talhao" placeholder="Ex: Talhão 3">
-    </div>
-    <div class="row">
-      <label class="lb" for="trabalho">Trabalho (atividade do dia)</label>
-      <input type="text" id="trabalho" placeholder="Ex: Gradagem">
-    </div>
-    <div class="row">
-      <label class="lb" for="hini">Horímetro inicial</label>
+      <label class="lb" for="hini">Horímetro inicial do dia</label>
       <input type="number" step="0.1" id="hini" placeholder="Ex: 1200.0">
     </div>
     <div class="row">
-      <label class="lb" for="hfim">Horímetro final</label>
-      <input type="number" step="0.1" id="hfim" placeholder="Ex: 1234.5">
+      <label class="lb" for="hfim">Horímetro final do dia</label>
+      <input type="number" step="0.1" id="hfim" placeholder="Ex: 1208.5">
     </div>
-    <div class="row">
-      <label class="lb" for="ha">Hectares feitos</label>
-      <input type="number" step="0.1" id="ha" placeholder="Ex: 12.5">
-    </div>
+    <div id="lista-talhoes"></div>
+    <button type="button" class="add" id="add-talhao">+ Adicionar outro talhão</button>
+    <div class="total-dia" id="total-dia">Total do dia: 0 ha</div>
   </div>
   <div class="err" id="erro"></div>
-  <button class="save" id="salvar">Salvar registro</button>
+  <button class="save" id="salvar">Salvar o dia</button>
+  <button class="zap" id="zap-dia">Compartilhar o dia no WhatsApp</button>
 </div>
 
 <div class="card">
@@ -81,6 +79,7 @@
   </div>
   <h3 style="font-size:15px">Por talhão</h3>
   <div id="por-talhao" class="small">Nenhum registro ainda.</div>
+  <button class="zap" id="zap-mes">Compartilhar o mês no WhatsApp</button>
 </div>
 
 <div class="card">
@@ -90,10 +89,11 @@
 
 <script>
 (function(){
-  var KEY = 'tt_registros_trator';
+  var KEY = 'tt_dias_trator_v2';
   var dataEl = document.getElementById('data');
   var sw = document.getElementById('sw');
   var campos = document.getElementById('campos');
+  var listaTalhoes = document.getElementById('lista-talhoes');
 
   function hojeLocal(){
     var d = new Date();
@@ -101,40 +101,100 @@
   }
   dataEl.value = hojeLocal();
 
-  sw.addEventListener('click', function(){
-    var on = sw.getAttribute('aria-pressed') === 'true';
-    sw.setAttribute('aria-pressed', String(!on));
-    campos.style.display = on ? 'none' : 'block';
-  });
-
   function carregar(){
     try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch(e){ return []; }
   }
   function gravar(lista){ localStorage.setItem(KEY, JSON.stringify(lista)); }
   function arred(n){ return Math.round(n*100)/100; }
   function esc(s){ var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+  function dataBR(iso){ var p = iso.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+
+  /* ---------- blocos de talhão no formulário ---------- */
+  function renumerar(){
+    var caixas = listaTalhoes.querySelectorAll('.talhao-box');
+    caixas.forEach(function(c, i){
+      c.querySelector('.titulo').textContent = 'Talhão ' + (i+1) + ' do dia';
+      c.querySelector('.rm').style.display = caixas.length > 1 ? 'block' : 'none';
+    });
+  }
+
+  function atualizarTotalDia(){
+    var soma = 0;
+    listaTalhoes.querySelectorAll('.f-ha').forEach(function(i){
+      var v = parseFloat(i.value);
+      if(!isNaN(v)) soma += v;
+    });
+    document.getElementById('total-dia').textContent = 'Total do dia: ' + arred(soma) + ' ha';
+  }
+
+  function novoTalhao(){
+    var box = document.createElement('div');
+    box.className = 'talhao-box';
+    box.innerHTML =
+      '<div class="titulo"></div>' +
+      '<button type="button" class="rm" aria-label="Remover talhão">✕</button>' +
+      '<div class="row"><label class="lb">Talhão (nome ou número)</label><input type="text" class="f-talhao" placeholder="Ex: Talhão 3"></div>' +
+      '<div class="row"><label class="lb">Trabalho (atividade)</label><input type="text" class="f-trabalho" placeholder="Ex: Gradagem"></div>' +
+      '<div class="row"><label class="lb">Hectares feitos</label><input type="number" step="0.1" class="f-ha" placeholder="Ex: 12.5"></div>';
+    box.querySelector('.rm').addEventListener('click', function(){
+      listaTalhoes.removeChild(box);
+      renumerar();
+      atualizarTotalDia();
+    });
+    box.querySelector('.f-ha').addEventListener('input', atualizarTotalDia);
+    listaTalhoes.appendChild(box);
+    renumerar();
+  }
+
+  function limparFormulario(){
+    document.getElementById('hini').value = '';
+    document.getElementById('hfim').value = '';
+    listaTalhoes.innerHTML = '';
+    novoTalhao();
+    atualizarTotalDia();
+  }
+
+  document.getElementById('add-talhao').addEventListener('click', novoTalhao);
+
+  sw.addEventListener('click', function(){
+    var on = sw.getAttribute('aria-pressed') === 'true';
+    sw.setAttribute('aria-pressed', String(!on));
+    campos.style.display = on ? 'none' : 'block';
+  });
+
+  /* ---------- desenhar resumo e histórico ---------- */
+  function totalHaDia(d){
+    return (d.talhoes || []).reduce(function(s,t){ return s + t.ha; }, 0);
+  }
 
   function desenhar(){
     var todos = carregar();
     var mes = hojeLocal().slice(0,7);
-    var doMes = todos.filter(function(r){ return r.data.slice(0,7) === mes; });
+    var doMes = todos.filter(function(d){ return d.data.slice(0,7) === mes; });
 
     var hist = document.getElementById('historico');
     if(doMes.length === 0){
       hist.textContent = 'Nenhum registro ainda.';
     } else {
       hist.innerHTML = '';
-      doMes.slice().sort(function(a,b){ return b.data.localeCompare(a.data); }).forEach(function(r){
+      doMes.slice().sort(function(a,b){ return b.data.localeCompare(a.data); }).forEach(function(d){
         var linha = document.createElement('div');
         linha.className = 'linha';
-        var info = r.trabalhou ? (arred(r.horas) + ' h, ' + arred(r.ha) + ' ha') : 'não trabalhou';
-        var ativ = r.trabalho ? (' - ' + esc(r.trabalho)) : '';
-        linha.innerHTML = '<div><div style="font-weight:bold">' + r.data + ' - ' + (r.talhao ? esc(r.talhao) : '-') + '</div><div class="small">' + info + ativ + '</div></div>';
+        var detalhe;
+        if(!d.trabalhou){
+          detalhe = 'não trabalhou';
+        } else {
+          var partes = d.talhoes.map(function(t){
+            return esc(t.talhao) + (t.trabalho ? ' (' + esc(t.trabalho) + ')' : '') + ': ' + arred(t.ha) + ' ha';
+          });
+          detalhe = arred(d.horas) + ' h, ' + arred(totalHaDia(d)) + ' ha no total<br>' + partes.join('<br>');
+        }
+        linha.innerHTML = '<div><div style="font-weight:bold">' + dataBR(d.data) + '</div><div class="small">' + detalhe + '</div></div>';
         var b = document.createElement('button');
         b.className = 'del';
         b.textContent = '🗑';
         b.addEventListener('click', function(){
-          gravar(carregar().filter(function(x){ return x.id !== r.id; }));
+          gravar(carregar().filter(function(x){ return x.id !== d.id; }));
           desenhar();
         });
         linha.appendChild(b);
@@ -142,20 +202,21 @@
       });
     }
 
-    var trab = doMes.filter(function(r){ return r.trabalhou; });
-    var horas = trab.reduce(function(s,r){ return s + r.horas; }, 0);
-    var ha = trab.reduce(function(s,r){ return s + r.ha; }, 0);
+    var trab = doMes.filter(function(d){ return d.trabalhou; });
+    var horas = trab.reduce(function(s,d){ return s + d.horas; }, 0);
+    var ha = trab.reduce(function(s,d){ return s + totalHaDia(d); }, 0);
     document.getElementById('s-dias').textContent = trab.length;
     document.getElementById('s-horas').textContent = arred(horas);
     document.getElementById('s-ha').textContent = arred(ha);
     document.getElementById('s-media').textContent = horas > 0 ? arred(ha/horas) : 0;
 
     var por = {};
-    trab.forEach(function(r){
-      var t = r.talhao || 'sem nome';
-      if(!por[t]) por[t] = { horas: 0, ha: 0 };
-      por[t].horas += r.horas;
-      por[t].ha += r.ha;
+    trab.forEach(function(d){
+      d.talhoes.forEach(function(t){
+        var nome = t.talhao || 'sem nome';
+        if(!por[nome]) por[nome] = 0;
+        por[nome] += t.ha;
+      });
     });
     var pt = document.getElementById('por-talhao');
     var chaves = Object.keys(por);
@@ -163,15 +224,73 @@
       pt.textContent = 'Nenhum registro ainda.';
     } else {
       pt.innerHTML = '';
-      chaves.forEach(function(t){
+      chaves.forEach(function(nome){
         var l = document.createElement('div');
         l.className = 'linha';
-        l.innerHTML = '<span>' + esc(t) + '</span><span>' + arred(por[t].ha) + ' ha, ' + arred(por[t].horas) + ' h</span>';
+        l.innerHTML = '<span>' + esc(nome) + '</span><span>' + arred(por[nome]) + ' ha</span>';
         pt.appendChild(l);
       });
     }
   }
 
+  /* ---------- WhatsApp ---------- */
+  function abrirZap(texto){
+    window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank');
+  }
+
+  document.getElementById('zap-dia').addEventListener('click', function(){
+    var erro = document.getElementById('erro');
+    erro.textContent = '';
+    var data = dataEl.value;
+    if(!data){ erro.textContent = 'Escolha uma data.'; return; }
+    var d = carregar().filter(function(x){ return x.data === data; })[0];
+    if(!d){ erro.textContent = 'Nenhum registro salvo nessa data. Salve o dia primeiro.'; return; }
+    var linhas = ['*Registro do dia ' + dataBR(data) + '*'];
+    if(!d.trabalhou){
+      linhas.push('Não trabalhei.');
+    } else {
+      d.talhoes.forEach(function(t){
+        linhas.push(t.talhao + (t.trabalho ? ' (' + t.trabalho + ')' : '') + ': ' + arred(t.ha) + ' ha');
+      });
+      linhas.push('');
+      linhas.push('Total do dia: ' + arred(totalHaDia(d)) + ' ha');
+      linhas.push('Horas: ' + arred(d.horas));
+      if(d.horas > 0) linhas.push('Hectares por hora: ' + arred(totalHaDia(d) / d.horas));
+    }
+    abrirZap(linhas.join('\n'));
+  });
+
+  document.getElementById('zap-mes').addEventListener('click', function(){
+    var erro = document.getElementById('erro');
+    erro.textContent = '';
+    var mes = hojeLocal().slice(0,7);
+    var trab = carregar().filter(function(d){ return d.data.slice(0,7) === mes && d.trabalhou; });
+    if(trab.length === 0){ erro.textContent = 'Nenhum dia trabalhado neste mês ainda.'; return; }
+    var horas = trab.reduce(function(s,d){ return s + d.horas; }, 0);
+    var ha = trab.reduce(function(s,d){ return s + totalHaDia(d); }, 0);
+    var por = {};
+    trab.forEach(function(d){
+      d.talhoes.forEach(function(t){
+        var nome = t.talhao || 'sem nome';
+        if(!por[nome]) por[nome] = 0;
+        por[nome] += t.ha;
+      });
+    });
+    var p = mes.split('-');
+    var linhas = ['*Resumo de ' + p[1] + '/' + p[0] + '*'];
+    linhas.push('Dias trabalhados: ' + trab.length);
+    linhas.push('Total de horas: ' + arred(horas));
+    linhas.push('Total de hectares: ' + arred(ha));
+    linhas.push('Média ha por hora: ' + (horas > 0 ? arred(ha / horas) : 0));
+    linhas.push('');
+    linhas.push('*Por talhão*');
+    Object.keys(por).forEach(function(nome){
+      linhas.push(nome + ': ' + arred(por[nome]) + ' ha');
+    });
+    abrirZap(linhas.join('\n'));
+  });
+
+  /* ---------- salvar o dia ---------- */
   document.getElementById('salvar').addEventListener('click', function(){
     var erro = document.getElementById('erro');
     erro.textContent = '';
@@ -179,45 +298,40 @@
     var trabalhou = sw.getAttribute('aria-pressed') === 'true';
     if(!data){ erro.textContent = 'Escolha uma data.'; return; }
 
-    var rec = { id: Date.now(), data: data, trabalhou: trabalhou };
+    var rec = { id: Date.now(), data: data, trabalhou: trabalhou, talhoes: [], horas: 0 };
 
     if(trabalhou){
-      var talhao = document.getElementById('talhao').value.trim();
-      var trabalho = document.getElementById('trabalho').value.trim();
       var hini = parseFloat(document.getElementById('hini').value);
       var hfim = parseFloat(document.getElementById('hfim').value);
-      var ha = parseFloat(document.getElementById('ha').value);
-      if(!talhao){ erro.textContent = 'Informe o talhão.'; return; }
-      if(!trabalho){ erro.textContent = 'Informe o trabalho feito.'; return; }
       if(isNaN(hini)){ erro.textContent = 'Informe o horímetro inicial.'; return; }
       if(isNaN(hfim)){ erro.textContent = 'Informe o horímetro final.'; return; }
       if(hfim < hini){ erro.textContent = 'O horímetro final deve ser maior que o inicial.'; return; }
-      if(isNaN(ha) || ha < 0){ erro.textContent = 'Informe os hectares feitos.'; return; }
-      rec.talhao = talhao;
-      rec.trabalho = trabalho;
+
+      var caixas = listaTalhoes.querySelectorAll('.talhao-box');
+      for(var i = 0; i < caixas.length; i++){
+        var nome = caixas[i].querySelector('.f-talhao').value.trim();
+        var trab = caixas[i].querySelector('.f-trabalho').value.trim();
+        var ha = parseFloat(caixas[i].querySelector('.f-ha').value);
+        if(!nome){ erro.textContent = 'Informe o nome do talhão ' + (i+1) + '.'; return; }
+        if(!trab){ erro.textContent = 'Informe o trabalho do talhão ' + (i+1) + '.'; return; }
+        if(isNaN(ha) || ha < 0){ erro.textContent = 'Informe os hectares do talhão ' + (i+1) + '.'; return; }
+        rec.talhoes.push({ talhao: nome, trabalho: trab, ha: arred(ha) });
+      }
       rec.horimetroInicial = hini;
       rec.horimetroFinal = hfim;
       rec.horas = arred(hfim - hini);
-      rec.ha = arred(ha);
-    } else {
-      rec.talhao = '';
-      rec.trabalho = '';
-      rec.horas = 0;
-      rec.ha = 0;
     }
 
-    var lista = carregar();
+    /* se já existe um registro nessa data, substitui */
+    var lista = carregar().filter(function(x){ return x.data !== data; });
     lista.push(rec);
     gravar(lista);
 
-    document.getElementById('talhao').value = '';
-    document.getElementById('trabalho').value = '';
-    document.getElementById('hini').value = '';
-    document.getElementById('hfim').value = '';
-    document.getElementById('ha').value = '';
+    limparFormulario();
     desenhar();
   });
 
+  limparFormulario();
   desenhar();
 })();
 </script>
