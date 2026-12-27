@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -48,6 +49,10 @@
     <div class="row">
       <label class="lb" for="talhao">Talhão (nome ou número)</label>
       <input type="text" id="talhao" placeholder="Ex: Talhão 3">
+    </div>
+    <div class="row">
+      <label class="lb" for="trabalho">Trabalho (atividade do dia)</label>
+      <input type="text" id="trabalho" placeholder="Ex: Gradagem">
     </div>
     <div class="row">
       <label class="lb" for="hini">Horímetro inicial</label>
@@ -123,7 +128,8 @@
         var linha = document.createElement('div');
         linha.className = 'linha';
         var info = r.trabalhou ? (arred(r.horas) + ' h, ' + arred(r.ha) + ' ha') : 'não trabalhou';
-        linha.innerHTML = '<div><div style="font-weight:bold">' + r.data + ' - ' + (r.talhao ? esc(r.talhao) : '-') + '</div><div class="small">' + info + '</div></div>';
+        var ativ = r.trabalho ? (' - ' + esc(r.trabalho)) : '';
+        linha.innerHTML = '<div><div style="font-weight:bold">' + r.data + ' - ' + (r.talhao ? esc(r.talhao) : '-') + '</div><div class="small">' + info + ativ + '</div></div>';
         var b = document.createElement('button');
         b.className = 'del';
         b.textContent = '🗑';
@@ -177,21 +183,25 @@
 
     if(trabalhou){
       var talhao = document.getElementById('talhao').value.trim();
+      var trabalho = document.getElementById('trabalho').value.trim();
       var hini = parseFloat(document.getElementById('hini').value);
       var hfim = parseFloat(document.getElementById('hfim').value);
       var ha = parseFloat(document.getElementById('ha').value);
       if(!talhao){ erro.textContent = 'Informe o talhão.'; return; }
+      if(!trabalho){ erro.textContent = 'Informe o trabalho feito.'; return; }
       if(isNaN(hini)){ erro.textContent = 'Informe o horímetro inicial.'; return; }
       if(isNaN(hfim)){ erro.textContent = 'Informe o horímetro final.'; return; }
       if(hfim < hini){ erro.textContent = 'O horímetro final deve ser maior que o inicial.'; return; }
       if(isNaN(ha) || ha < 0){ erro.textContent = 'Informe os hectares feitos.'; return; }
       rec.talhao = talhao;
+      rec.trabalho = trabalho;
       rec.horimetroInicial = hini;
       rec.horimetroFinal = hfim;
       rec.horas = arred(hfim - hini);
       rec.ha = arred(ha);
     } else {
       rec.talhao = '';
+      rec.trabalho = '';
       rec.horas = 0;
       rec.ha = 0;
     }
@@ -201,6 +211,7 @@
     gravar(lista);
 
     document.getElementById('talhao').value = '';
+    document.getElementById('trabalho').value = '';
     document.getElementById('hini').value = '';
     document.getElementById('hfim').value = '';
     document.getElementById('ha').value = '';
