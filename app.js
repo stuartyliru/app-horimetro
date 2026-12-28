@@ -117,12 +117,17 @@
     trab.forEach((d) => {
       const op = operacaoDoDia(d) || 'Sem operação';
       const chave = chaveAtividade(op);
-      if (!porAtividade[chave]) porAtividade[chave] = { nome: op, ha: 0 };
+      if (!porAtividade[chave]) porAtividade[chave] = { nome: op, ha: 0, horas: 0, media: 0 };
+      porAtividade[chave].horas += d.horas;
       d.talhoes.forEach((t) => {
         const nome = t.talhao || 'sem nome';
         porTalhao[nome] = (porTalhao[nome] || 0) + t.ha;
         porAtividade[chave].ha += t.ha;
       });
+    });
+    Object.keys(porAtividade).forEach((c) => {
+      const a = porAtividade[c];
+      a.media = a.horas > 0 ? a.ha / a.horas : 0;
     });
     return {
       dias: trab.length,
@@ -281,9 +286,13 @@
     }
     pa.innerHTML = '';
     chaves.forEach((c) => {
+      const a = porAtividade[c];
       const l = document.createElement('div');
       l.className = 'linha';
-      l.innerHTML = `<span>${esc(porAtividade[c].nome)}</span><span>${arred(porAtividade[c].ha)} ha</span>`;
+      l.innerHTML =
+        `<div><div>${esc(a.nome)}</div>` +
+        `<div class="small">${arred(a.horas)} h - média ${arred(a.media)} ha/h</div></div>` +
+        `<span>${arred(a.ha)} ha</span>`;
       pa.appendChild(l);
     });
   };
@@ -359,7 +368,9 @@
 
     L.push('*TOTAL POR ATIVIDADE*');
     Object.keys(r.porAtividade).forEach((c) => {
-      L.push(`🌱 ${r.porAtividade[c].nome}: ${arred(r.porAtividade[c].ha)} ha`);
+      const a = r.porAtividade[c];
+      L.push(`🌱 ${a.nome}: ${arred(a.ha)} ha em ${arred(a.horas)} h`);
+      L.push(`   Média: ${arred(a.media)} ha/h`);
     });
     L.push('');
 
