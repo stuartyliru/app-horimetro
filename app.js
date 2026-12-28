@@ -104,15 +104,24 @@
     return t ? t.trabalho : '';
   };
 
+  // junta "Adubação", "adubacao" e "ADUBAÇÃO " na mesma atividade
+  const chaveAtividade = (s) =>
+    s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
+
   const resumirPeriodo = (dias) => {
     const trab = dias.filter((d) => d.trabalhou);
     const horas = trab.reduce((s, d) => s + d.horas, 0);
     const ha = trab.reduce((s, d) => s + totalHaDia(d), 0);
     const porTalhao = {};
+    const porAtividade = {};
     trab.forEach((d) => {
+      const op = operacaoDoDia(d) || 'Sem operação';
+      const chave = chaveAtividade(op);
+      if (!porAtividade[chave]) porAtividade[chave] = { nome: op, ha: 0 };
       d.talhoes.forEach((t) => {
         const nome = t.talhao || 'sem nome';
         porTalhao[nome] = (porTalhao[nome] || 0) + t.ha;
+        porAtividade[chave].ha += t.ha;
       });
     });
     return {
@@ -120,7 +129,8 @@
       horas,
       ha,
       media: horas > 0 ? ha / horas : 0,
-      porTalhao
+      porTalhao,
+      porAtividade
     };
   };
 
@@ -262,6 +272,22 @@
     });
   };
 
+  const desenharPorAtividade = (porAtividade) => {
+    const pa = $('por-atividade');
+    const chaves = Object.keys(porAtividade);
+    if (chaves.length === 0) {
+      pa.textContent = 'Nenhum registro ainda.';
+      return;
+    }
+    pa.innerHTML = '';
+    chaves.forEach((c) => {
+      const l = document.createElement('div');
+      l.className = 'linha';
+      l.innerHTML = `<span>${esc(porAtividade[c].nome)}</span><span>${arred(porAtividade[c].ha)} ha</span>`;
+      pa.appendChild(l);
+    });
+  };
+
   const desenhar = () => {
     const per = periodoAtual();
     $('periodo-txt').textContent = `Período: ${textoPeriodo(per)}`;
@@ -274,6 +300,7 @@
     $('s-media').textContent = arred(r.media);
 
     desenharHistorico(doPeriodo);
+    desenharPorAtividade(r.porAtividade);
     desenharPorTalhao(r.porTalhao);
   };
 
@@ -329,6 +356,13 @@
     L.push(`*Dias trabalhados*: ${r.dias}`);
     L.push(`⏳ *Total de horas*: ${arred(r.horas)}`);
     L.push(`*Média ha por hora*: ${arred(r.media)}`, '');
+
+    L.push('*TOTAL POR ATIVIDADE*');
+    Object.keys(r.porAtividade).forEach((c) => {
+      L.push(`🌱 ${r.porAtividade[c].nome}: ${arred(r.porAtividade[c].ha)} ha`);
+    });
+    L.push('');
+
     Object.keys(r.porTalhao).forEach((nome) => {
       L.push(`🏞️ *TALHÃO*: ${nome}`, `*HECTARES*: ${arred(r.porTalhao[nome])}`, '');
     });
